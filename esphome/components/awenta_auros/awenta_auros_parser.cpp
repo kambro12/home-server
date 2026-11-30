@@ -323,9 +323,9 @@ void AwentaAurosComponent::handle_aero_status_(const std::vector<uint8_t> &rx_bu
     this->publish_efficiency_sensors_();
   }
 
-  uint8_t target_fan_speed = rx_buffer[22];
-  uint8_t intake_fan_speed = rx_buffer[25];
-  uint8_t exhaust_fan_speed = rx_buffer[26];
+  uint8_t target_fan_speed = (this->master_address_ == ADDR_MASTER_XS) ? rx_buffer[24] : rx_buffer[22];
+  uint8_t intake_fan_speed = (this->master_address_ == ADDR_MASTER_XS) ? rx_buffer[24] : rx_buffer[25];
+  uint8_t exhaust_fan_speed = (this->master_address_ == ADDR_MASTER_XS) ? rx_buffer[25] : rx_buffer[26];
   uint8_t bypass_pos = rx_buffer[28];
 
 #ifdef USE_SENSOR
@@ -556,7 +556,7 @@ void AwentaAurosComponent::parse_frame_() {
     }
   }
 
-  if (command == 'D' && is_master_address(source_address) && target_address == ADDR_INEXT &&
+  if (command == 'D' && source_address == ADDR_MASTER && target_address == ADDR_INEXT &&
       this->has_pending_writes()) {
     this->master_address_ = source_address;
     this->inext_window_start_ms_ = millis();
