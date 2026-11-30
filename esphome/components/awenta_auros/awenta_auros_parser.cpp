@@ -286,15 +286,42 @@ void AwentaAurosComponent::handle_master_config_(const std::vector<uint8_t> &rx_
 }
 
 void AwentaAurosComponent::handle_aero_status_(const std::vector<uint8_t> &rx_buffer) {
-  float intake_temp = decode_c14_value(rx_buffer[10], rx_buffer[11]);
-  float supply_temp = decode_c14_value(rx_buffer[12], rx_buffer[13]);
-  float preheater_temp = decode_c14_value(rx_buffer[14], rx_buffer[15]);
-  float supply_target_temp = decode_c14_value(rx_buffer[18], rx_buffer[19]);
+  float intake_temp = NAN;
+  float supply_temp = NAN;
+  float preheater_temp = NAN;
+  float supply_target_temp = NAN;
 
-  this->last_preheater_temp_ = preheater_temp;
-  this->last_supply_temp_ = supply_temp;
-  this->has_primary_temps_ = true;
-  this->publish_efficiency_sensors_();
+  if (this->master_address_ == ADDR_MASTER_XS) {
+    intake_temp = decode_c14_value(rx_buffer[12], rx_buffer[13]);
+    supply_temp = decode_c14_value(rx_buffer[14], rx_buffer[15]);
+    float exhaust_temp = decode_c14_value(rx_buffer[16], rx_buffer[17]);
+    float extract_temp = decode_c14_value(rx_buffer[18], rx_buffer[19]);
+
+    this->last_preheater_temp_ = intake_temp;
+    this->last_supply_temp_ = supply_temp;
+    this->last_exhaust_temp_ = exhaust_temp;
+    this->last_extract_temp_ = extract_temp;
+    this->has_primary_temps_ = true;
+    this->has_secondary_temps_ = true;
+    this->publish_efficiency_sensors_();
+
+#ifdef USE_SENSOR
+    if (this->exhaust_temperature_sensor_ != nullptr)
+      this->exhaust_temperature_sensor_->publish_state(exhaust_temp);
+    if (this->extract_temperature_sensor_ != nullptr)
+      this->extract_temperature_sensor_->publish_state(extract_temp);
+#endif
+  } else {
+    intake_temp = decode_c14_value(rx_buffer[10], rx_buffer[11]);
+    supply_temp = decode_c14_value(rx_buffer[12], rx_buffer[13]);
+    preheater_temp = decode_c14_value(rx_buffer[14], rx_buffer[15]);
+    supply_target_temp = decode_c14_value(rx_buffer[18], rx_buffer[19]);
+
+    this->last_preheater_temp_ = preheater_temp;
+    this->last_supply_temp_ = supply_temp;
+    this->has_primary_temps_ = true;
+    this->publish_efficiency_sensors_();
+  }
 
   uint8_t target_fan_speed = rx_buffer[22];
   uint8_t intake_fan_speed = rx_buffer[25];
