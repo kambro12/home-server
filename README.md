@@ -25,6 +25,7 @@ Below is a complete list of the systems running "under the hood" of this cluster
 ### 🏠 Smart Home & Automation
 * **[Home Assistant](https://www.home-assistant.io/)** – The brain of the smart home, with full local network access and Docker Socket integration.
 * **[ESPHome](https://esphome.io/)** – Management and on-the-fly compilation environment for ESP microcontrollers (smart plugs, LED drivers, blinds, sensors, etc.).
+* **[Rekuperator ECS CWP360 / Compit C14](esphome/components/awenta_auros)** – Custom ESPHome component providing 100% local Home Assistant integration for ECS CWP360 & Awenta Auros ventilation units (Compit AERO + Nano XS/Color panels) over the C14 RS-485 bus.
 * **go2rtc** – Super-efficient live streaming engine for RTSP security cameras.
 
 ### 🎶 Audio & Speech Synthesis
