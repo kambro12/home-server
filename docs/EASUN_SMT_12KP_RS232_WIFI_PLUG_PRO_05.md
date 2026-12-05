@@ -1,18 +1,18 @@
 # EASUN ISOLAR SMT-12KP (VMII-10000) + WiFi Plug Pro 05 (ESP8266 / ESPHome)
 
-Instrukcja uruchomienia pełnej komunikacji RS232, sterowania oraz odczytu obu stringów **PV1 + PV2** na falowniku **EASUN ISOLAR SMT-12KP** za pomocą oryginalnego dongla **WiFi Plug Pro 05** (ESP8266) i **ESPHome**.
+Complete guide to setting up full RS232 communication, inverter control, and dual-MPPT (**PV1 + PV2**) monitoring on an **EASUN ISOLAR SMT-12KP** inverter using the stock **WiFi Plug Pro 05** dongle (ESP8266) and **ESPHome**.
 
 ---
 
-## 1. Sprzęt i parametry UART
+## 1. Hardware & UART Configuration
 
-* **Falownik:** EASUN ISOLAR SMT-12KP (w protokole `QMN` zgłasza się jako `VMII-10000`).
-* **Dongiel:** WiFi Plug Pro 05 (`esp07s` / ESP8266).
-* **Komunikacja RS232 (UART0):**
+* **Inverter:** EASUN ISOLAR SMT-12KP (reports as `VMII-10000` on `QMN` query).
+* **Dongle:** WiFi Plug Pro 05 (`esp07s` / ESP8266).
+* **RS232 / UART0 pins:**
   * `tx_pin`: `GPIO1`
   * `rx_pin`: `GPIO3`
   * `baud_rate`: `2400`
-  * **Ważne:** w sekcji `logger:` należy ustawić `baud_rate: 0`, ponieważ sprzętowy UART0 dzieli piny `GPIO1`/`GPIO3` z konsolą logów.
+  * **Important:** `baud_rate: 0` must be set under `logger:`, because hardware UART0 shares `GPIO1`/`GPIO3` with the serial logger.
 
 ```yaml
 esp8266:
@@ -31,57 +31,57 @@ uart:
 
 ---
 
-## 2. Dwa równoległe protokoły falownika (`Q` oraz `H`)
+## 2. Dual Protocols (`Q` and `H`)
 
-Ten model falownika obsługuje jednocześnie dwa protokoły na tym samym porcie RS232:
+This inverter firmware runs two parallel serial protocols over the same RS232 port:
 
-1. **Stary protokół `Q` (Voltronic PI30, z sumą kontrolną CRC16-XMODEM):**
-   * `QPIGS` – odczyt sieci, wyjścia AC, baterii oraz **tylko PV1**.
-   * `QPIRI` – odczyt parametrów i limitów (prąd ładowania, napięcie Bulk/Float, priorytety).
-   * `QMOD` – tryb pracy (`L` = sieć/Line, `B` = bateria/Battery).
-   * *Uwaga:* komendy `QPIGS2` oraz `QPGS0` **nie są zaimplementowane** w tym firmware (zwracają `NAK` lub brak danych).
+1. **Legacy `Q` protocol (Voltronic PI30, with CRC16-XMODEM checksum):**
+   * `QPIGS` – grid, AC output, battery, and **PV1 only**.
+   * `QPIRI` – inverter settings and limits (charging currents, Bulk/Float voltages, priorities).
+   * `QMOD` – operating mode (`L` = Line/Grid, `B` = Battery).
+   * *Note:* `QPIGS2` and `QPGS0` are **not implemented** in this firmware.
 
-2. **Nowy protokół `H` (bez sumy CRC na wysyłaniu i odbieraniu):**
-   * `HPV\r` – szczegółowy odczyt **PV1**.
-   * `HPVB\r` – odczyt **PV2** (kolejno pola: `Napięcie PV2 [V]`, `Prąd PV2 [A]`, `Moc PV2 [W]`).
-   * **Kluczowe:** komendy `H` wysyła się jako zwykły tekst zakończony `\r` (`0x0D`) **bez 2 bajtów CRC**, a falownik również odsyła odpowiedź **bez CRC**.
+2. **New `H` protocol (no CRC checksum on TX or RX):**
+   * `HPV\r` – detailed **PV1** telemetry.
+   * `HPVB\r` – **PV2** telemetry (fields in order: `PV2 Voltage [V]`, `PV2 Current [A]`, `PV2 Power [W]`).
+   * **Key detail:** `H` commands must be sent as plain ASCII terminated with `\r` (`0x0D`) **without the 2 CRC bytes**, and the inverter response also **does not include CRC**.
 
 ---
 
-## 3. Komendy sterujące (co działa, a co zwraca `NAK`)
+## 3. Control Commands (Tested `ACK` vs `NAK`)
 
-Przetestowane bezpośrednio na porcie szeregowym falownika:
+Verified directly on the inverter's serial port:
 
-| Funkcja | Komenda | Status | Opis |
+| Function | Command | Status | Notes |
 | :--- | :--- | :--- | :--- |
-| Priorytet wyjścia: **SOL** | `POP00` | Działa (`ACK`) | Sieć / Panele-Sieć-Bateria (wymusza tryb sieciowy) |
-| Priorytet wyjścia: **SUB** | `POP01` | Działa (`ACK`) | Panele-Sieć-Bateria (przejście na pracę z baterii/PV) |
-| Priorytet wyjścia: **SBU** | `POP02` | **Odrzucana (`NAK`)** | Nieobsługiwana w tym firmware (należy używać `POP01`) |
-| Priorytet ładowarki: **CSO** | `PCP00` | Działa (`ACK`) | Najpierw panele (wyłącza ładowanie z sieci) |
-| Priorytet ładowarki: **CUB** | `PCP01` | Działa (`ACK`) | Najpierw sieć (pełna moc ładowania z sieci) |
-| Priorytet ładowarki: **SNU** | `PCP02` | Działa (`ACK`) | Panele i sieć jednocześnie (w dzień przy PV potrafi dławić prąd AC) |
-| Priorytet ładowarki: **OSO** | `PCP03` | **Odrzucana (`NAK`)** | Nieobsługiwana w tym firmware (należy używać `PCP00`) |
-| Maks. prąd ładowania AC | `MUCHGC050` | Działa (`ACK`) | Np. `MUCHGC030` = 30 A, `MUCHGC050` = 50 A |
-| Napięcie Float baterii | `PBFT55.5` | Działa (`ACK`) | Np. `PBFT54.0` = 54.0 V, `PBFT55.5` = 55.5 V |
+| Output priority: **SOL** | `POP00` | Works (`ACK`) | Solar-Utility-Battery (forces Line/Grid mode) |
+| Output priority: **SUB** | `POP01` | Works (`ACK`) | Solar-Utility-Battery (switches back to Battery/PV) |
+| Output priority: **SBU** | `POP02` | **Rejected (`NAK`)** | Unsupported in this firmware (use `POP01` instead) |
+| Charger priority: **CSO** | `PCP00` | Works (`ACK`) | Solar first (disables AC grid charging) |
+| Charger priority: **CUB** | `PCP01` | Works (`ACK`) | Utility first (full AC charging power) |
+| Charger priority: **SNU** | `PCP02` | Works (`ACK`) | Solar & Utility simultaneously (throttles AC charging during daytime PV) |
+| Charger priority: **OSO** | `PCP03` | **Rejected (`NAK`)** | Unsupported in this firmware (use `PCP00` instead) |
+| Max AC charging current | `MUCHGC050` | Works (`ACK`) | e.g. `MUCHGC030` = 30 A, `MUCHGC050` = 50 A |
+| Battery Float voltage | `PBFT55.5` | Works (`ACK`) | e.g. `PBFT54.0` = 54.0 V, `PBFT55.5` = 55.5 V |
 
 ---
 
-## 4. Odczyt PV1 + PV2 w komponencie `pipsolar`
+## 4. Reading PV1 + PV2 in the `pipsolar` Component
 
-Aby odczytywać jednocześnie **PV1** (z `QPIGS`) i **PV2** (z `HPVB`) na jednym donglu ESP8266:
+To poll both **PV1** (via `QPIGS`) and **PV2** (via `HPVB`) on a single ESP8266 dongle:
 
-1. W komponencie `pipsolar` (własna kopia w `esphome/components/pipsolar/`):
-   * Dodano `POLLING_HPVB` do `ENUMPollingCommand` i podpięto pod niego sensory `pv2_input_voltage`, `pv2_input_current_for_battery`, `pv2_charging_power`.
-   * W `send_next_poll_()` oraz `STATE_POLL_COMPLETE` dodano wyjątek dla komend zaczynających się od `'H'` (wysyłanie i odbiór **bez CRC**).
-   * Zaimplementowano parser `handle_hpvb_()`, który odczytuje napięcie, prąd i moc PV2.
-2. W pliku konfiguracyjnym dongla (`esphome/esphome-wifi-plug-pro-05.yaml`):
-   * Odblokowano sensory `pv2_input_voltage`, `pv2_input_current_for_battery`, `pv2_charging_power`.
-   * Dodano sumowanie mocy obu stringów (`pv1_power + pv2_power`) w sensorze `MOC Z PANEL`.
-   * Dodano dwukierunkową synchronizację (`on_value`) dla encji `select` (priorytet wyjścia, priorytet ładowarki, maksymalny prąd AC, napięcie Float), dzięki czemu po restarcie dongla Home Assistant nie nadpisuje ustawień falownika domyślnymi wartościami.
+1. In the custom `pipsolar` component (`esphome/components/pipsolar/`):
+   * Added `POLLING_HPVB` to `ENUMPollingCommand` and mapped `pv2_input_voltage`, `pv2_input_current_for_battery`, and `pv2_charging_power` to `HPVB`.
+   * Added an exception in `send_next_poll_()` and `STATE_POLL_COMPLETE` for commands starting with `'H'` (send & receive **without CRC**).
+   * Implemented `handle_hpvb_()` to parse PV2 voltage, current, and power.
+2. In the ESPHome YAML (`esphome/esphome-wifi-plug-pro-05.yaml`):
+   * Enabled `pv2_input_voltage`, `pv2_input_current_for_battery`, and `pv2_charging_power`.
+   * Added a template sensor summing `pv1_power + pv2_power` for total PV power.
+   * Added bidirectional `on_value` sync for `select` entities (output priority, charger priority, max AC current, float voltage) so ESPHome reboots never overwrite inverter settings with stale defaults.
 
 ---
 
-## 5. Przydatne wskazówki
+## 5. Additional Notes
 
-* **Zasilanie dongla / limit połączeń API:** ESP8266 obsługuje maksymalnie 4 jednoczesne połączenia API ESPHome.
-* **Kalibracja SOC przy 100% (JK BMS):** Jeśli falownik kończy ładowanie za wcześnie (np. na 99% SOC), należy dopasować napięcie Float (`PBFT`) do progu `SOC 100% Volt` ustawionego w BMS (np. `55.5 V`–`56.0 V` dla progu `3.49 V`/celę przy 16S LiFePO4).
+* **ESPHome API connection limit:** ESP8266 supports up to 4 concurrent ESPHome API connections.
+* **100% SOC calibration (JK BMS):** If charging stops at 99% SOC, match the inverter Float voltage (`PBFT`) to your BMS `SOC 100% Volt` threshold (e.g. `55.5 V`–`56.0 V` for `3.49 V`/cell on a 16S LiFePO4 pack).
