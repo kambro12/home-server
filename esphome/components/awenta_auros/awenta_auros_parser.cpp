@@ -556,7 +556,7 @@ void AwentaAurosComponent::parse_frame_() {
     }
   }
 
-  if (command == 'D' && is_master_address(source_address) && target_address == ADDR_INEXT &&
+  if (command == 'D' && source_address == ADDR_MASTER && target_address == ADDR_INEXT &&
       this->has_pending_writes()) {
     this->master_address_ = source_address;
     this->inext_window_start_ms_ = millis();
