@@ -243,6 +243,8 @@ class AwentaAurosComponent : public Component, public uart::UARTDevice {
   uint32_t inext_window_start_ms_{0};
   bool is_away_active_{false};
   uint8_t master_address_{62};
+  uint16_t scan_reg_idx_{0};
+  bool scan_done_{false};
 
   uint16_t current_year_{2026};
   uint8_t current_month_{1};

@@ -556,6 +556,13 @@ void AwentaAurosComponent::parse_frame_() {
     }
   }
 
+  if (command == 'D' && source_address == ADDR_MASTER_XS && target_address == ADDR_INEXT &&
+      !this->scan_done_) {
+    this->inext_window_start_ms_ = millis();
+    this->tx_scheduled_ = true;
+    this->scheduled_tx_time_ms_ = this->inext_window_start_ms_ + 40;
+  }
+
   if (command == 'D' && source_address == ADDR_MASTER && target_address == ADDR_INEXT &&
       this->has_pending_writes()) {
     this->master_address_ = source_address;

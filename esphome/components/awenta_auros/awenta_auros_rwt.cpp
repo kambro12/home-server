@@ -804,6 +804,23 @@ void AwentaAurosComponent::send_c14_rwt_(uint8_t target_addr, uint8_t command,
 }
 
 void AwentaAurosComponent::execute_scheduled_write_() {
+  if (!this->scan_done_ && this->master_address_ == ADDR_MASTER_XS) {
+    std::array<uint16_t, 6> regs = {0, 0, 0, 0, 0, 0};
+    std::array<uint16_t, 6> d_raw_values = {2000, 2000, 2000, 2000, 2000, 2000};
+    for (int i = 0; i < 6; i++) {
+      regs[i] = this->scan_reg_idx_ + i;
+    }
+    char label[32];
+    snprintf(label, sizeof(label), "SCAN:%u-%u", this->scan_reg_idx_, this->scan_reg_idx_ + 5);
+    this->send_c14_rwt_(this->master_address_, 'R', regs, d_raw_values, ADDR_INEXT, label);
+    this->scan_reg_idx_ += 6;
+    if (this->scan_reg_idx_ >= 200) {
+      this->scan_done_ = true;
+      ESP_LOGW(TAG_RWT, "=== REGISTER SCAN COMPLETE (0..199) ===");
+    }
+    return;
+  }
+
   std::array<uint16_t, 6> regs = {0, 0, 0, 0, 0, 0};
   std::array<uint16_t, 6> d_raw_values = {2000, 2000, 2000, 2000, 2000, 2000};
   int slot = 0;
@@ -843,6 +860,9 @@ void AwentaAurosComponent::handle_rwt_response_(uint8_t command, uint8_t source_
     uint16_t reg_id = decode_c14_index(this->rx_buffer_[base], this->rx_buffer_[base + 1]);
     int32_t raw_int =
         (int32_t) decode_c14_index(this->rx_buffer_[base + 2], this->rx_buffer_[base + 3]) - 2000;
+    if (command == 'r' && raw_int != 9999) {
+      ESP_LOGW(TAG_RWT, ">>> FOUND REG [%u] = %d <<<", reg_id, (int) raw_int);
+    }
     float val_f = raw_int / 10.0f;
 
     if (reg_id != 0 || raw_int != 0) {
