@@ -804,23 +804,6 @@ void AwentaAurosComponent::send_c14_rwt_(uint8_t target_addr, uint8_t command,
 }
 
 void AwentaAurosComponent::execute_scheduled_write_() {
-  if (!this->scan_done_ && this->master_address_ == ADDR_MASTER_XS) {
-    std::array<uint16_t, 6> regs = {0, 0, 0, 0, 0, 0};
-    std::array<uint16_t, 6> d_raw_values = {2000, 2000, 2000, 2000, 2000, 2000};
-    for (int i = 0; i < 6; i++) {
-      regs[i] = this->scan_reg_idx_ + i;
-    }
-    char label[32];
-    snprintf(label, sizeof(label), "SCAN:%u-%u", this->scan_reg_idx_, this->scan_reg_idx_ + 5);
-    this->send_c14_rwt_(this->master_address_, 'R', regs, d_raw_values, ADDR_INEXT, label);
-    this->scan_reg_idx_ += 6;
-    if (this->scan_reg_idx_ >= 200) {
-      this->scan_done_ = true;
-      ESP_LOGW(TAG_RWT, "=== REGISTER SCAN COMPLETE (0..199) ===");
-    }
-    return;
-  }
-
   std::array<uint16_t, 6> regs = {0, 0, 0, 0, 0, 0};
   std::array<uint16_t, 6> d_raw_values = {2000, 2000, 2000, 2000, 2000, 2000};
   int slot = 0;
@@ -832,7 +815,15 @@ void AwentaAurosComponent::execute_scheduled_write_() {
     uint16_t reg_id = kv.first;
     const auto &reg = kv.second;
     if (reg.has_desired && (!reg.has_current || reg.desired_raw != reg.current_raw)) {
-      regs[slot] = reg_id;
+      uint16_t target_reg = reg_id;
+      if (this->master_address_ == ADDR_MASTER_XS) {
+        if (reg_id == REG_FAN_MODE) {
+          target_reg = 24;
+        } else {
+          continue;
+        }
+      }
+      regs[slot] = target_reg;
       int32_t encoded_val = reg.desired_raw + 2000;
       if (encoded_val < 0)
         encoded_val = 0;
